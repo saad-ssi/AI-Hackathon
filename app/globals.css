@@ -301,3 +301,7 @@ tr:last-child td { border-bottom: 0; }
 .results-table th.group { text-align: center; border-bottom: 2px solid var(--red); }
 .results-table th.group.s1 { border-bottom-color: var(--charcoal); }
 .results-table .final { background: var(--light); }
+
+/* Finals judging (/judge): presentation slot and day */
+.slot-label { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; color: var(--red); }
+.entry-group .day-date { font-size: 18px; font-weight: 500; }

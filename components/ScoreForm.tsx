@@ -9,8 +9,8 @@ export default function ScoreForm({
   email, stage, criteria, min, max, initial, initialComment, disabledNote,
 }: {
   email: string;
-  /** The judged stage (2 or 3) these criteria belong to */
-  stage: 2 | 3;
+  /** The judged stage (2 or 3) these criteria belong to, or "all" for every judged criterion at once */
+  stage: 2 | 3 | "all";
   criteria: Criterion[];
   min: number;
   max: number;
@@ -86,7 +86,7 @@ export default function ScoreForm({
       {error && <div className="alert err">{error}</div>}
       {selects}
       <textarea rows={2} maxLength={1000}
-        placeholder={stage === 3 ? "Comment (optional): how the demo went, standout moments, concerns" : "Comment (optional): strengths, concerns, standout features"}
+        placeholder={stage === 2 ? "Comment (optional): strengths, concerns, standout features" : "Comment (optional): how the demo went, strengths, concerns"}
         value={comment} onChange={(e) => { setComment(e.target.value); setStatus("idle"); }} />
       <div className="score-actions">
         <button className="btn" type="submit" disabled={!complete || status === "saving"}>

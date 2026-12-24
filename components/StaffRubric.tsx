@@ -1,5 +1,5 @@
 import { SCORE_MAX, SCORE_MIN } from "@/lib/config";
-import { criteriaOf, FINAL_MAX, JUDGE_STAGES, SCALE, STAGE1, type JudgedKey, type JudgeStage } from "@/lib/judging";
+import { criteriaOf, FINAL_MAX, JUDGE_STAGES, JUDGED, SCALE, STAGE1, type JudgedKey, type JudgeStage } from "@/lib/judging";
 
 function Scale() {
   return (
@@ -34,8 +34,8 @@ function Stage1() {
   );
 }
 
-function Judged({ stage, only }: { stage: JudgeStage; only?: JudgedKey[] }) {
-  const list = criteriaOf(stage).filter((c) => !only || only.includes(c.key));
+function Judged({ stage, only }: { stage?: JudgeStage; only?: JudgedKey[] }) {
+  const list = (stage ? criteriaOf(stage) : JUDGED).filter((c) => !only || only.includes(c.key));
   return (
     <div className="rubric-cards">
       {list.map((c, i) => (
@@ -52,10 +52,10 @@ function Judged({ stage, only }: { stage: JudgeStage; only?: JudgedKey[] }) {
 /**
  * The rubric for each staff page:
  *   architect: Stage 1 filter checklists and the two team scores
- *   judge:     how to score, and only the criteria this judge scores in this stage
+ *   judge:     how to score at the live finals, and the criteria this judge scores
  *   admin:     the whole process, folded so the results stay near the top
  */
-export default function StaffRubric({ view, stage = 2, criteria }: { view: "architect" | "judge" | "admin"; stage?: JudgeStage; criteria?: JudgedKey[] }) {
+export default function StaffRubric({ view, criteria }: { view: "architect" | "judge" | "admin"; criteria?: JudgedKey[] }) {
   if (view === "admin") {
     return (
       <details className="fold staff-rubric">
@@ -76,8 +76,9 @@ export default function StaffRubric({ view, stage = 2, criteria }: { view: "arch
             <strong>Stage 3, upper management:</strong> <em>Presentation &amp; live product</em>, which may be judged at a live demo.
           </li>
           <li>
-            In Stages 2 and 3, each judge scores <strong>only their own criteria</strong>. <strong>Final score</strong> = the two Stage 1 scores
-            + the average of each judged criterion, <strong>out of {FINAL_MAX}</strong>.
+            Stages 2 and 3 are scored together at the live finals: <strong>every judge scores all three criteria</strong> on{" "}
+            <code>/judge</code>. <strong>Final score</strong> = the two Stage 1 scores + the average of each judged criterion,{" "}
+            <strong>out of {FINAL_MAX}</strong>.
           </li>
         </ul>
         <h4>Stage 1</h4>
@@ -113,27 +114,24 @@ export default function StaffRubric({ view, stage = 2, criteria }: { view: "arch
         <div>
           <h3>How to score</h3>
           <ol className="how-steps">
-            {stage === 3 ? (
-              <li>
-                <strong>Watch the presentation and open the live app.</strong> <em>This may be a live demo,</em> so you can score while the
-                participant presents or straight after.
-              </li>
-            ) : (
-              <li><strong>Open each live app and try it,</strong> then score your criteria.</li>
-            )}
-            <li>Score each of your criteria from <strong>{SCORE_MIN} to {SCORE_MAX}</strong>, using the scale below.</li>
+            <li>
+              <strong>Watch each finalist&apos;s live presentation.</strong> Entries are listed in presentation order, Day 1 first.
+            </li>
+            <li>
+              Score all {criteria?.length ?? 3} criteria from <strong>{SCORE_MIN} to {SCORE_MAX}</strong>, using the scale below, during the
+              Q&amp;A or straight after, and <strong>save before the next demo ends.</strong>
+            </li>
             <li>
               You can <strong>update your scores any time</strong>. <em>Other judges can&apos;t see them.</em>
             </li>
           </ol>
           <p className="muted small">
-            Each criterion&apos;s result is <em>the average of its judges&apos; scores</em>. Entries become available to score{" "}
-            <strong>once the AI Architect team has filtered and scored them in Stage 1.</strong>
+            Each criterion&apos;s result is <em>the average of all the judges&apos; scores</em>.
           </p>
         </div>
         <div>
           <h3>Your {criteria && criteria.length === 1 ? "criterion" : "criteria"}</h3>
-          <Judged stage={stage} only={criteria} />
+          <Judged only={criteria} />
         </div>
       </div>
       <Scale />

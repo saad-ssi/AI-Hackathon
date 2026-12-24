@@ -1,10 +1,11 @@
 import AdminActions, { LogoutButton } from "@/components/AdminActions";
 import AdminLogin from "@/components/AdminLogin";
 import StaffRubric from "@/components/StaffRubric";
-import { adminConfigured, architectList, architectName, getAdmin, judgeCriteria, judgedJudges, judgeList, judgeStages } from "@/lib/auth";
+import { adminConfigured, architectList, architectName, getAdmin, judgeCriteria, judgedJudges, judgeList } from "@/lib/auth";
 import { formatDate, getDates, outsideDates } from "@/lib/config";
 import { ensureSchema, sql, type Registration, type Score, type Screening } from "@/lib/db";
-import { criteriaOf, FINAL_MAX, filterReasonLabel, JUDGE_STAGES, JUDGED, judgedLabel, type JudgeStage } from "@/lib/judging";
+import { finalSchedule } from "@/lib/finals";
+import { criteriaOf, FINAL_MAX, filterReasonLabel, JUDGED, judgedLabel, type JudgeStage } from "@/lib/judging";
 import { computeResults, type Entry, type Result } from "@/lib/results";
 import { useCaseTitle } from "@/lib/validate";
 
@@ -33,7 +34,7 @@ const one = (v: number | null | undefined) => (v === null || v === undefined ? "
 const STAGES: JudgeStage[] = [2, 3];
 
 // Admins sign in here (email on the ADMINS list + the admin password). Architects screen on /architect;
-// judges score on /judge (Stage 2) and /judge/stage-3 (Stage 3).
+// judges score all three judged criteria (Stages 2 and 3) on /judge.
 export default async function Admin() {
   const admin = await getAdmin();
 
@@ -83,20 +84,22 @@ export default async function Admin() {
   const judges = judgeList();
   const nameOf = (email: string) => judges.get(email) ?? email;
 
-  // A stage is done for an entry once every judge on each of that stage's criteria lists has scored it
-  const stageDone = (r: Result, st: JudgeStage) => criteriaOf(st).every((c) => r.judged[c.key].count >= (lists.get(c.key)?.size ?? 0));
-  const judgeDone = (email: string, st: JudgeStage, r: Result) => {
-    const keys = judgeCriteria(email, st);
+  // The entries the judges score: the finalists (FINALISTS setting) once set, otherwise every entry that passed Stage 1
+  const finalists = new Set(finalSchedule().map((s) => s.email));
+  const toJudge = finalists.size ? passed.filter((r) => finalists.has(r.s.email)) : passed;
+  // Judging is done for an entry once every judge has scored every criterion
+  const judgingDone = (r: Result) => JUDGED.every((c) => r.judged[c.key].count >= (lists.get(c.key)?.size ?? 0));
+  const judgeDone = (email: string, r: Result) => {
+    const keys = judgeCriteria(email);
     const row = r.rows.find((x) => x.judge === email);
     return Boolean(row && keys.every((k) => Number(row.scores?.[k]) > 0));
   };
-  const panel = (st: JudgeStage) =>
-    [...judges.keys()].filter((email) => judgeStages(email).includes(st)).map((email) => ({
-      email,
-      name: nameOf(email),
-      criteria: judgeCriteria(email, st).map(judgedLabel),
-      scored: passed.filter((r) => judgeDone(email, st, r)).length,
-    }));
+  const panel = [...judges.keys()].map((email) => ({
+    email,
+    name: nameOf(email),
+    criteria: judgeCriteria(email).map(judgedLabel),
+    scored: toJudge.filter((r) => judgeDone(email, r)).length,
+  }));
 
   return (
     <section className="section">
@@ -118,19 +121,17 @@ export default async function Admin() {
                 <div className="big">{subs.length - waiting.length}/{subs.length}</div>
                 <div className="small"><strong>Stage 1 done</strong> · {passed.length} passed, {filtered.length} filtered out</div>
               </div>
-              {STAGES.map((st) => (
-                <div key={st} className="tile red">
-                  <div className="big">{passed.filter((r) => stageDone(r, st)).length}/{passed.length}</div>
-                  <div className="small"><strong>Stage {st} done</strong> · scored by every judge</div>
-                </div>
-              ))}
+              <div className="tile red">
+                <div className="big">{toJudge.filter(judgingDone).length}/{toJudge.length}</div>
+                <div className="small"><strong>Stages 2 and 3 done</strong> · {finalists.size ? "finalists " : ""}scored by every judge</div>
+              </div>
             </div>
             <AdminActions />
 
             <p className="muted small" style={{ marginTop: 12 }}>
-              <strong>Stage 1:</strong> architects filter and score on <code>/architect</code>. <strong>Stage 2:</strong> judges score Creativity
-              and Business value on <code>/judge</code>. <strong>Stage 3:</strong> judges score Presentation &amp; live product on{" "}
-              <code>/judge/stage-3</code>. <em>Judges never see Stage 1 scores, filter reasons or each other&apos;s scores.</em>
+              <strong>Stage 1:</strong> architects filter and score on <code>/architect</code>. <strong>Stages 2 and 3:</strong> every judge
+              scores Creativity, Business value and Presentation &amp; live product for each finalist on <code>/judge</code>, in the order set
+              by the FINALISTS setting. <em>Judges never see Stage 1 scores, filter reasons or each other&apos;s scores.</em>
             </p>
 
             <h2 style={{ marginTop: 40 }}>Judging progress</h2>
@@ -150,27 +151,21 @@ export default async function Admin() {
                     <td>Completeness, Technical execution <span className="muted small">(one team score per entry)</span></td>
                     <td><Progress done={subs.length - waiting.length} of={subs.length} /> <span className="muted small">decided</span></td>
                   </tr>
-                  {STAGES.map((st) => {
-                    const people = panel(st);
-                    if (people.length === 0) {
-                      return (
-                        <tr key={st}>
-                          <td><strong>Stage {st}</strong></td>
-                          <td colSpan={3} className="muted">
-                            No judges listed yet. Add them to {criteriaOf(st).map((c) => c.listVar).join(" and ")} in Vercel.
-                          </td>
-                        </tr>
-                      );
-                    }
-                    return people.map((j, i) => (
-                      <tr key={`${st}-${j.email}`}>
-                        <td>{i === 0 && <strong>Stage {st}</strong>}</td>
+                  {panel.length === 0 ? (
+                    <tr>
+                      <td><strong>Stages 2 and 3</strong></td>
+                      <td colSpan={3} className="muted">No judges listed yet. Add them to the JUDGES setting in Vercel.</td>
+                    </tr>
+                  ) : (
+                    panel.map((j, i) => (
+                      <tr key={j.email}>
+                        <td>{i === 0 && <strong>Stages 2 and 3</strong>}</td>
                         <td title={j.email}>{j.name}</td>
                         <td>{j.criteria.join(", ")}</td>
-                        <td><Progress done={j.scored} of={passed.length} /> <span className="muted small">scored</span></td>
+                        <td><Progress done={j.scored} of={toJudge.length} /> <span className="muted small">scored</span></td>
                       </tr>
-                    ));
-                  })}
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -257,34 +252,35 @@ export default async function Admin() {
                   {" "}<span className="muted">(saved by {architectName(r.screening!.architect)}, {fmt(r.screening!.updated_at)})</span>
                   {r.screening?.note && <><br /><span className="muted">Note: <em>{r.screening.note}</em></span></>}
                 </p>
-                {STAGES.map((st) => {
-                  const cs = criteriaOf(st);
-                  const rows = r.rows.filter((x) => cs.some((c) => Number(x.scores?.[c.key]) > 0));
+                {(() => {
+                  const rows = r.rows.filter((x) => JUDGED.some((c) => Number(x.scores?.[c.key]) > 0));
                   return (
-                    <div key={st}>
-                      <h4>{JUDGE_STAGES[st].title}</h4>
+                    <div>
+                      <h4>Stages 2 and 3: judges</h4>
                       <div className="table-wrap">
                         <table>
                           <thead>
-                            <tr><th>Judge</th>{cs.map((c) => <th key={c.key}>{c.label}</th>)}<th>Comment</th></tr>
+                            <tr><th>Judge</th>{JUDGED.map((c) => <th key={c.key}>{c.label}</th>)}<th>Comment</th></tr>
                           </thead>
                           <tbody>
-                            {rows.length === 0 && <tr><td colSpan={2 + cs.length} className="muted">No Stage {st} scores yet.</td></tr>}
+                            {rows.length === 0 && <tr><td colSpan={2 + JUDGED.length} className="muted">No judge scores yet.</td></tr>}
                             {rows.map((x) => (
                               <tr key={x.judge}>
                                 <td title={x.judge}>
                                   {nameOf(x.judge)}
-                                  {cs.some((c) => x.scores?.[c.key] && !lists.get(c.key)?.has(x.judge)) && (
-                                    <><br /><span className="muted small"><em>no longer on this list, not counted</em></span></>
+                                  {JUDGED.some((c) => x.scores?.[c.key] && !lists.get(c.key)?.has(x.judge)) && (
+                                    <><br /><span className="muted small"><em>no longer a judge, not counted</em></span></>
                                   )}
                                 </td>
-                                {cs.map((c) => <td key={c.key}>{x.scores?.[c.key] ?? "–"}</td>)}
-                                <td style={{ minWidth: 220 }}>{(st === 3 ? x.stage3_comment : x.comment) || <span className="muted">–</span>}</td>
+                                {JUDGED.map((c) => <td key={c.key}>{x.scores?.[c.key] ?? "–"}</td>)}
+                                <td style={{ minWidth: 220 }}>
+                                  {[x.comment, x.stage3_comment].filter(Boolean).join(" · ") || <span className="muted">–</span>}
+                                </td>
                               </tr>
                             ))}
                             <tr>
                               <td><strong>Average</strong></td>
-                              {cs.map((c) => <td key={c.key}><strong>{one(r.judged[c.key].avg)}</strong></td>)}
+                              {JUDGED.map((c) => <td key={c.key}><strong>{one(r.judged[c.key].avg)}</strong></td>)}
                               <td />
                             </tr>
                           </tbody>
@@ -292,7 +288,7 @@ export default async function Admin() {
                       </div>
                     </div>
                   );
-                })}
+                })()}
               </details>
             ))}
 

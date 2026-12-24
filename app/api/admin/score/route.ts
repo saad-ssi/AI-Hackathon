@@ -1,22 +1,27 @@
 import { getJudge, judgeCriteria } from "@/lib/auth";
 import { SCORE_MAX, SCORE_MIN } from "@/lib/config";
 import { ensureSchema, sql } from "@/lib/db";
+import { finalSchedule } from "@/lib/finals";
 import type { JudgeStage } from "@/lib/judging";
 import { clean, normalizeEmail } from "@/lib/validate";
 
-// Saves (or updates) the signed-in judge's scores for one entry in one stage (2 or 3): only the criteria they're
-// assigned in that stage, and only once the entry has passed Stage 1. A judge has one row per entry, so saving one
-// stage keeps their scores from the other.
+// Saves (or updates) the signed-in judge's scores for one entry, only once the entry has passed Stage 1.
+// stage "all" (the /judge finals page) saves every criterion the judge scores, with the comment in `comment`;
+// stage 2 or 3 saves just that stage's criteria. A judge has one row per entry, so saving keeps their other scores.
 export async function POST(req: Request) {
   const judge = await getJudge();
   if (!judge) return Response.json({ error: "Please sign in as a judge." }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
-  const stage: JudgeStage = Number(body.stage) === 3 ? 3 : 2;
-  const mine = judgeCriteria(judge.email, stage);
-  if (mine.length === 0) return Response.json({ error: `You haven't been assigned any Stage ${stage} criteria.` }, { status: 403 });
+  const stage: JudgeStage | "all" = body.stage === "all" ? "all" : Number(body.stage) === 3 ? 3 : 2;
+  const mine = judgeCriteria(judge.email, stage === "all" ? undefined : stage);
+  if (mine.length === 0) return Response.json({ error: "You haven't been assigned any criteria to score." }, { status: 403 });
 
   const email = normalizeEmail(body.email);
+  const finalists = finalSchedule();
+  if (finalists.length > 0 && !finalists.some((s) => s.email === email)) {
+    return Response.json({ error: "Only the finalists can be scored." }, { status: 404 });
+  }
   const comment = clean(body.comment, 1000);
   const scores: Record<string, number> = {};
   for (const key of mine) {
@@ -46,7 +51,7 @@ export async function POST(req: Request) {
     const total = Object.values(merged).reduce((a, b) => a + Number(b), 0);
     const json = JSON.stringify(merged);
 
-    if (stage === 2) {
+    if (stage !== 3) {
       await q`
         INSERT INTO scores (submission_email, judge, scores, total, comment)
         VALUES (${email}, ${judge.email}, ${json}::jsonb, ${total}, ${comment})

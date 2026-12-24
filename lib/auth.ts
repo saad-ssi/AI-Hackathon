@@ -6,9 +6,9 @@ import { JUDGED, type JudgedKey, type JudgeStage } from "@/lib/judging";
 //   admins:     listed in ADMINS, sign in at /admin with their email + ADMIN_PASSWORD
 //   architects: listed in ARCHITECTS, sign in at /architect with their email + ARCHITECT_PASSWORD
 //               (or JUDGE_PASSWORD when ARCHITECT_PASSWORD isn't set)
-//   judges:     listed in CREATIVITY_JUDGES, BUSINESS_JUDGES (Stage 2, /judge) and/or PRESENTATION_JUDGES
-//               (Stage 3, /judge/stage-3), sign in with their email + JUDGE_PASSWORD, and score only the
-//               criteria whose lists they're on. If none of those three lists is set, everyone in JUDGES scores all three.
+//   judges:     listed in any of JUDGES, CREATIVITY_JUDGES, BUSINESS_JUDGES or PRESENTATION_JUDGES, sign in at /judge
+//               with their email + JUDGE_PASSWORD, and score all three judged criteria (Stages 2 and 3 together,
+//               at the live finals). Every judge counts towards every criterion's average.
 // Lists are "email=Name" entries separated by commas or new lines. The email is signed into the role's cookie,
 // so we always know who is acting, and removing someone from a list locks them out straight away.
 
@@ -70,20 +70,19 @@ async function currentPerson(role: Role): Promise<Person | null> {
 // ---- Role definitions ----
 const listOf = (name: string) => parseList(process.env[name]);
 
-/** Each judged criterion's judges. Falls back to JUDGES for all three when none of the lists is set. */
-function judgedLists(): Map<JudgedKey, Map<string, string>> {
-  const lists = new Map(JUDGED.map((c) => [c.key, listOf(c.listVar)]));
-  if ([...lists.values()].every((l) => l.size === 0)) {
-    const all = listOf("JUDGES");
-    for (const c of JUDGED) lists.set(c.key, all);
-  }
-  return lists;
-}
-
+/** Everyone on any judges list (JUDGES or a criterion's list), keeping the name where one is given. */
 function allJudges(): Map<string, string> {
   const map = new Map<string, string>();
-  for (const list of judgedLists().values()) for (const [email, name] of list) if (!map.has(email) || map.get(email) === email) map.set(email, name);
+  for (const name of ["JUDGES", ...JUDGED.map((c) => c.listVar)]) {
+    for (const [email, n] of listOf(name)) if (!map.has(email) || map.get(email) === email) map.set(email, n);
+  }
   return map;
+}
+
+/** Each judged criterion's judges: every judge scores every criterion. */
+function judgedLists(): Map<JudgedKey, Map<string, string>> {
+  const all = allJudges();
+  return new Map(JUDGED.map((c) => [c.key, all]));
 }
 
 const ADMIN: Role = { list: () => listOf("ADMINS"), password: () => process.env.ADMIN_PASSWORD, cookie: ADMIN_COOKIE, label: "admin" };
