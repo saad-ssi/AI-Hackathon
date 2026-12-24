@@ -173,8 +173,9 @@ export default async function Admin() {
             <h2 style={{ marginTop: 40 }}>Results</h2>
             <p className="muted small">
               <strong>Final score</strong> = Stage 1 Completeness + Technical execution (the architects&apos; team scores) + the average of each
-              criterion judged in Stages 2 and 3, <strong>out of {FINAL_MAX}</strong>. <em>Only entries with every score in are ranked.</em> Ties
-              go to Shoaib and Shahab. Numbers in brackets are how many of that criterion&apos;s judges have scored.
+              criterion judged in Stages 2 and 3, <strong>out of {FINAL_MAX}</strong>. <em>An entry is ranked once each judged criterion has at least one judge&apos;s score.</em> Ties
+              go to Shoaib and Shahab. Under each judged score, <em>&ldquo;7 of 10 judges&rdquo;</em> is how many judges have scored it so far;
+              the score is the average of those judges only (hover over a score for details).
             </p>
             <StaffRubric view="admin" />
             <div className="table-wrap">
@@ -200,9 +201,22 @@ export default async function Admin() {
                       <td>{r.s.name}</td>
                       <td>{one(r.screening?.completeness)}</td>
                       <td>{one(r.screening?.technical)}</td>
-                      {JUDGED.map((c) => (
-                        <td key={c.key}>{one(r.judged[c.key].avg)} <span className="muted small">({r.judged[c.key].count}/{lists.get(c.key)?.size ?? 0})</span></td>
-                      ))}
+                      {JUDGED.map((c) => {
+                        // The count is shown for progress only: the score is the average of the judges who scored, never divided by the total
+                        const { avg, count } = r.judged[c.key];
+                        const total = lists.get(c.key)?.size ?? 0;
+                        const hint = count === 0
+                          ? `No judge has scored this yet. ${total} judges can score it.`
+                          : `Average score of the ${count} judge${count === 1 ? "" : "s"} who scored it.` +
+                            (total > count ? ` The other ${total - count} haven't scored it and aren't counted in the average.` : "");
+                        return (
+                          <td key={c.key} title={hint} className="judged-cell">
+                            <strong>{one(avg)}</strong>
+                            <br />
+                            <span className="muted small judge-count">{count} of {total} judges</span>
+                          </td>
+                        );
+                      })}
                       <td className="final"><strong>{r.total === null ? "–" : r.total.toFixed(1)}</strong>{!r.complete && <><br /><span className="muted small"><em>in progress</em></span></>}</td>
                     </tr>
                   ))}
