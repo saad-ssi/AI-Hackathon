@@ -57,7 +57,7 @@ export const STAGE1_SCORES = [
 export type JudgedKey = "creativity" | "business" | "presentation";
 export type JudgeStage = 2 | 3;
 
-/** The criteria judges score. `listVar` is the Vercel setting that lists who scores it. */
+/** The criteria judges score. Judges are listed in JUDGES; `listVar` is the older per-criterion Vercel setting, used only while JUDGES is empty. */
 export const JUDGED: { key: JudgedKey; label: string; stage: JudgeStage; listVar: string; scoredOn: string[] }[] = [
   {
     key: "creativity",

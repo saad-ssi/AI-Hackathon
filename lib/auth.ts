@@ -6,9 +6,11 @@ import { JUDGED, type JudgedKey, type JudgeStage } from "@/lib/judging";
 //   admins:     listed in ADMINS, sign in at /admin with their email + ADMIN_PASSWORD
 //   architects: listed in ARCHITECTS, sign in at /architect with their email + ARCHITECT_PASSWORD
 //               (or JUDGE_PASSWORD when ARCHITECT_PASSWORD isn't set)
-//   judges:     listed in any of JUDGES, CREATIVITY_JUDGES, BUSINESS_JUDGES or PRESENTATION_JUDGES, sign in at /judge
-//               with their email + JUDGE_PASSWORD, and score all three judged criteria (Stages 2 and 3 together,
-//               at the live finals). Every judge counts towards every criterion's average.
+//   judges:     listed in JUDGES (the one list of Stage 2 and 3 judges), sign in at /judge with their email +
+//               JUDGE_PASSWORD, and score all three judged criteria (Stages 2 and 3 together, at the live finals).
+//               Every judge counts towards every criterion's average. While JUDGES is empty, the older
+//               CREATIVITY_JUDGES, BUSINESS_JUDGES and PRESENTATION_JUDGES lists are used instead; once JUDGES is
+//               set, those are ignored.
 // Lists are "email=Name" entries separated by commas or new lines. The email is signed into the role's cookie,
 // so we always know who is acting, and removing someone from a list locks them out straight away.
 
@@ -70,10 +72,12 @@ async function currentPerson(role: Role): Promise<Person | null> {
 // ---- Role definitions ----
 const listOf = (name: string) => parseList(process.env[name]);
 
-/** Everyone on any judges list (JUDGES or a criterion's list), keeping the name where one is given. */
+/** The judges: the JUDGES list, or (only while JUDGES is empty) everyone on the older per-criterion lists. */
 function allJudges(): Map<string, string> {
+  const judges = listOf("JUDGES");
+  if (judges.size > 0) return judges;
   const map = new Map<string, string>();
-  for (const name of ["JUDGES", ...JUDGED.map((c) => c.listVar)]) {
+  for (const name of JUDGED.map((c) => c.listVar)) {
     for (const [email, n] of listOf(name)) if (!map.has(email) || map.get(email) === email) map.set(email, n);
   }
   return map;
